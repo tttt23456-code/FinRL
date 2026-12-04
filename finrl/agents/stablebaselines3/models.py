@@ -641,7 +641,7 @@ class DRLEnsembleAgent:
             # print("training: ",len(data_split(df, start=20090000, end=test.datadate.unique()[i-rebalance_window]) ))
             # print("==============Model Training===========")
             # Train Each Model
-            for model_name in MODELS.keys():
+            for model_name in kwargs.keys():
                 # Train The Model
                 model, sharpe_list, sharpe = self._train_window(
                     model_name,
