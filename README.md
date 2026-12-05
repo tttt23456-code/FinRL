@@ -1,3 +1,39 @@
+> **📢 说明 / Notice**
+> 本 README 顶部的个人工程分支说明部分为中英文双语呈现。
+> The personal engineering branch description at the top of this README is presented in both Chinese and English.
+
+# 📈 FinRL-Custom: 全自动量化交易与动态轮岗系统 (Automated Quant Trading & Dynamic Ensemble System)
+
+> **🚀 个人工程分支说明 (Customized Engineering Branch)**
+> 
+> 本仓库是基于原 [FinRL](https://github.com/AI4Finance-Foundation/FinRL) 框架深度定制和二次开发的个人量化工程分支。
+> This repository is a personal quantitative engineering branch deeply customized and further developed based on the original [FinRL](https://github.com/AI4Finance-Foundation/FinRL) framework.
+> 
+> **核心改造与工程目标 (Core Modifications & Engineering Goals)：**
+> 
+> - **中长周期策略定位 (Mid-to-Long Term Strategy Focus)**
+>   - **ZH**: 有别于传统的高频交易，本系统的核心目标是探索并建立以**三个月为周期**的稳定盈利交易策略。
+>   - **EN**: Unlike traditional high-frequency trading, the core objective of this system is to explore and build a stable, profitable trading strategy based on a **3-month cycle**.
+> 
+> - **大模型集成引擎 (Ensemble AI Engine)**
+>   - **ZH**: 底层深度集成了 A2C, PPO, DDPG, TD3, SAC 五大强化学习算法，实装了基于 63 天动态轮岗周期的智能体调度机制，并引入了全面的基本面因子。
+>   - **EN**: Deeply integrated with five major RL algorithms (A2C, PPO, DDPG, TD3, SAC), implemented an agent scheduling mechanism based on a 63-day dynamic rotation cycle, and introduced comprehensive fundamental factors.
+> 
+> - **多端无缝工程化 (Cross-Platform Engineering)**
+>   - **ZH**: 彻底打通了 Windows (ThinkPad P1 + Nvidia GPU Cuda 加速) 与 Mac 端的跨平台无缝开发流。完整解决了 `box2d-py` 物理引擎底层编译、`swig` 依赖绑定及虚拟环境隔离等核心工程痛点。
+>   - **EN**: Fully bridged the cross-platform development workflow between Windows (ThinkPad P1 + Nvidia GPU Cuda acceleration) and Mac. Completely resolved core engineering pain points such as the underlying compilation of the `box2d-py` physics engine, `swig` dependency binding, and virtual environment isolation.
+> 
+> - **扩展演进路线 (Expansion Roadmap)**
+>   - **ZH**: 在美股环境完成基建与回测验证后，系统数据流与交易接口将逐步向 **A股市场** 以及**硬科技产业（如半导体、基础企业软件等领域）**的标的资产扩展，辅助一级/二级市场的交叉投资决策。
+>   - **EN**: After completing the infrastructure and backtesting verification in the US stock market, the system's data pipeline and trading interfaces will gradually expand to the **A-share market** and **hard-tech industry assets (e.g., semiconductors, foundational enterprise software)**, assisting in cross-market investment decisions.
+> 
+> *注：以下为 AI4Finance-Foundation 官方原版 README 内容。*
+> *Note: The following is the original README content from the AI4Finance-Foundation.*
+> 
+> ---
+
+##################################################################################################################
+
 <div align="center">
 <img align="center" width="30%" alt="image" src="https://github.com/AI4Finance-Foundation/FinGPT/assets/31713746/e0371951-1ce1-488e-aa25-0992dafcc139">
 </div>
