@@ -1,7 +1,7 @@
 # config.py
 
 # ================= 1. 股票池与基础设置 =================
-MARKET = "US"  # 切换开关："US" 或 "CN"
+MARKET = "CN"  # 切换开关："US" 或 "CN"
 
 # 针对不同市场准备不同的股票池
 if MARKET == "US":
@@ -9,12 +9,14 @@ if MARKET == "US":
 elif MARKET == "CN":
     # A股通常需要后缀，如 .SH (上交所), .SZ (深交所)
     # 可以利用你的硬科技投资背景，测试半导体/信创相关的标的池
-    TICKERS = ["600536.SH", "600171.SH", "002371.SZ", "688041.SH"] # 举例：中国软件、上海贝岭、北方华创、海光信息
+    TICKERS = ["600519.SH", "688981.SH", "002371.SZ", "688041.SH", "688256.SH"] # 举例：贵州茅台(压舱石) +中国软件、上海贝岭、北方华创、海光信息
+START_DATE = "2021-01-01"
+END_DATE = "2026-12-31"
 PERIOD = "5y" # 或者具体的起止日期
 INITIAL_CAPITAL = 1_000_000.0
 
 # ================= 2. 调优与环境开关 =================
-FAST_DEBUG = False # False True
+FAST_DEBUG = True # False True
 DEBUG_STEPS = 100
 FULL_STEPS = 100000
 CAPEX_SCALE = 1e9
