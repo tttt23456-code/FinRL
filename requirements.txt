@@ -1,58 +1,28 @@
-alpaca-py
-alpaca_trade_api>=2.1.0
-ccxt>=1.66.32
-elegantrl
-
-gputil
-gymnasium
-importlib-metadata>=6.0,<=8.5.0
-jqdatasdk
-
-lz4
-# plot
+# ==================== 1. 核心数据处理与可视化 ====================
+numpy>=1.26.0
+pandas>=2.2.0
 matplotlib
-# data handling
-numpy>=1.17.3
-pandas>=1.1.5
-pandas_market_calendars  # calendars
-
-#hooks
-pre-commit
-pyfolio-reloaded
-
-# testing requirements
-pytest
-ray[default]
-ray[tune]
-recommonmark
-
-sb3-contrib
-
-# Model Building Requirements
-scikit-learn>=0.21.0
-
+scikit-learn>=1.3.0
 scipy
+stockstats>=0.6.0
 
-selenium
-
-# packaging
-setuptools>=65.5.0
-
-# to build docs using sphinx
-sphinx
-sphinx_rtd_theme
-SQLAlchemy
-stable-baselines3[extra]
-stockstats>=0.4.0
-swig
-
-TA-lib # conda install -c conda-forge ta-lib
-
+# ==================== 2. 强化学习与模型训练 ====================
+torch
+gymnasium
+stable-baselines3
+sb3-contrib
 tensorboard
-webdriver-manager
-wheel>=0.33.6
+
+# ==================== 3. 行情与基本面数据源 ====================
+akshare>=1.20.46
+yfinance>=1.0.0
+websockets>=13.0
+
+# ==================== 4. FinRL 框架默认导入依赖 ====================
+# (FinRL 初始化时会自动加载以下模块，保留以防 ModuleNotFoundError)
+alpaca-py
+alpaca-trade-api>=2.1.0
+pandas-market-calendars
 wrds
-
-
-# market data & paper trading API
-yfinance
+selenium
+webdriver-manager

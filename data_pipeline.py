@@ -219,3 +219,18 @@ def build_heterogeneous_dataset(df_price, df_fundamentals):
     # 剔除那些只有财报但没有当日股价的非交易日（周末、节假日）
     merged_df = merged_df.dropna(subset=['close']).reset_index(drop=True)
     return merged_df
+
+def feature_engineering(df):
+    print(">>> [4/6] 正在计算技术指标与特征工程...")
+    fe = FeatureEngineer(
+        use_technical_indicator=True,
+        tech_indicator_list=getattr(config, "INDICATORS", getattr(config, "TECH_INDICATORS", ["macd", "boll_ub", "boll_lb", "rsi_30", "cci_30", "dx_30", "close_30_sma", "close_60_sma"])),
+        use_vix=False,
+        use_turbulence=True,
+        user_defined_feature=False,
+    )
+    processed = fe.preprocess_data(df)
+    processed = processed.copy()
+    processed = processed.fillna(0)
+    processed = processed.replace(np.inf, 0)
+    return processed
