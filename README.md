@@ -1,36 +1,95 @@
-> **📢 说明 / Notice**
-> 本 README 顶部的个人工程分支说明部分为中英文双语呈现。
-> The personal engineering branch description at the top of this README is presented in both Chinese and English.
+# 📈 FinRL-Custom: Daily Low-Frequency RL Trading Advisor & Dynamic Ensemble System
 
-# 📈 FinRL-Custom: 全自动量化交易与动态轮岗系统 (Automated Quant Trading & Dynamic Ensemble System)
+> **Personal Engineering Branch**  
+> Built upon [FinRL](https://github.com/AI4Finance-Foundation/FinRL) and Stable-Baselines3, this repository is customized for **low-frequency A-share/ETF daily decision support** (targeting a 3-month profitability cycle rather than high-frequency trading) alongside a **5-agent dynamic ensemble backtesting engine**.
 
-> **🚀 个人工程分支说明 (Customized Engineering Branch)**
-> 
-> 本仓库是基于原 [FinRL](https://github.com/AI4Finance-Foundation/FinRL) 框架深度定制和二次开发的个人量化工程分支。
-> This repository is a personal quantitative engineering branch deeply customized and further developed based on the original [FinRL](https://github.com/AI4Finance-Foundation/FinRL) framework.
-> 
-> **核心改造与工程目标 (Core Modifications & Engineering Goals)：**
-> 
-> - **中长周期策略定位 (Mid-to-Long Term Strategy Focus)**
->   - **ZH**: 有别于传统的高频交易，本系统的核心目标是探索并建立以**三个月为周期**的稳定盈利交易策略。
->   - **EN**: Unlike traditional high-frequency trading, the core objective of this system is to explore and build a stable, profitable trading strategy based on a **3-month cycle**.
-> 
-> - **大模型集成引擎 (Ensemble AI Engine)**
->   - **ZH**: 底层深度集成了 A2C, PPO, DDPG, TD3, SAC 五大强化学习算法，实装了基于 63 天动态轮岗周期的智能体调度机制，并引入了全面的基本面因子。
->   - **EN**: Deeply integrated with five major RL algorithms (A2C, PPO, DDPG, TD3, SAC), implemented an agent scheduling mechanism based on a 63-day dynamic rotation cycle, and introduced comprehensive fundamental factors.
-> 
-> - **多端无缝工程化 (Cross-Platform Engineering)**
->   - **ZH**: 彻底打通了 Windows (ThinkPad P1 + Nvidia GPU Cuda 加速) 与 Mac 端的跨平台无缝开发流。完整解决了 `box2d-py` 物理引擎底层编译、`swig` 依赖绑定及虚拟环境隔离等核心工程痛点。
->   - **EN**: Fully bridged the cross-platform development workflow between Windows (ThinkPad P1 + Nvidia GPU Cuda acceleration) and Mac. Completely resolved core engineering pain points such as the underlying compilation of the `box2d-py` physics engine, `swig` dependency binding, and virtual environment isolation.
-> 
-> - **扩展演进路线 (Expansion Roadmap)**
->   - **ZH**: 在美股环境完成基建与回测验证后，系统数据流与交易接口将逐步向 **A股市场** 以及**硬科技产业（如半导体、基础企业软件等领域）**的标的资产扩展，辅助一级/二级市场的交叉投资决策。
->   - **EN**: After completing the infrastructure and backtesting verification in the US stock market, the system's data pipeline and trading interfaces will gradually expand to the **A-share market** and **hard-tech industry assets (e.g., semiconductors, foundational enterprise software)**, assisting in cross-market investment decisions.
-> 
-> *注：以下为 AI4Finance-Foundation 官方原版 README 内容。*
-> *Note: The following is the original README content from the AI4Finance-Foundation.*
-> 
-> ---
+---
+
+## 🚀 Daily Usage Guide
+
+### 0. Environment Setup (Python 3.12)
+
+```powershell
+# Create and activate virtual environment (Windows PowerShell)
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# Install streamlined dependencies
+pip install -r requirements.txt
+```
+
+*(macOS/Linux activation: `source .venv/bin/activate`)*
+
+### 1. Daily Rebalancing Signals (Run daily at ~14:40 or after market close)
+Fetches the latest 180-day market data, loads your real holdings from `portfolio_state.json`, runs PPO inference, and outputs **only the delta actions** needed (rounded to A-share 100-share lots):
+
+```powershell
+python daily_signal.py
+```
+
+### 2. Record Executed Trades (Run after placing actual orders)
+Interactively log your actual buy/sell executions (shares and fill price) to update `portfolio_state.json`. If you choose not to follow a recommendation, simply skip this step—future runs will continue basing advice on your actual holdings:
+
+```powershell
+python daily_signal.py --record
+```
+
+### 3. Real-Time Portfolio Snapshot (Run anytime)
+Quickly inspect your total shares held, cost basis, latest prices, unrealized P&L, market value, and available cash without running model inference:
+
+```powershell
+python daily_signal.py --status
+```
+
+### 4. Periodic Model Retraining (Run monthly or quarterly)
+Pulls full historical data to retrain the PPO agent and saves the updated weights to `trained_models/daily_ppo_5assets.zip`:
+
+```powershell
+python daily_signal.py --train
+```
+
+---
+
+## 🎯 Target Asset Pool (5 A-Share & ETF Assets)
+
+| Asset Name | Ticker | Type | Data Source (AKShare) |
+| :--- | :--- | :--- | :--- |
+| Kweichow Moutai | `600519.SH` | A-Share Stock | Tencent (`stock_zh_a_hist_tx`) |
+| BYD | `002594.SZ` | A-Share Stock | Tencent (`stock_zh_a_hist_tx`) |
+| ICBC | `601398.SH` | A-Share Stock | Tencent (`stock_zh_a_hist_tx`) |
+| CSI 500 ETF | `510500.SH` | On-Exchange ETF | Sina (`fund_etf_hist_sina`) |
+| STAR 50 ETF | `588000.SH` | On-Exchange ETF | Sina (`fund_etf_hist_sina`) |
+
+> **Data Source Strategy**: Routing individual A-shares through Tencent and ETFs through Sina completely bypasses Eastmoney `push2` IP rate limits.
+
+---
+
+## 📂 Key Files & Configuration
+
+- **`daily_signal.py`**: Main CLI advisor supporting decoupled train/inference (`--train`), daily delta rebalancing, interactive trade logging (`--record`), and real-time portfolio snapshots (`--status`).
+- **`config.py`**: Central configuration for the asset pool, initial real capital (`REAL_CAPITAL = 300_000.0`), low-frequency deadzone threshold (`SIGNAL_THRESHOLD = 0.25`), and RL hyperparameters.
+- **`portfolio_state.json`**: Persistent local ledger tracking actual cash and share holdings (auto-generated on first run; listed in `.gitignore` to keep personal positions private).
+- **`trained_models/daily_ppo_5assets.zip`**: Saved PPO model weights for fast daily inference.
+- **`auto_fundamental_trader.py` & `data_pipeline.py`**: Multi-agent ensemble backtesting pipeline integrating five RL algorithms (A2C, PPO, DDPG, TD3, SAC) with a 63-day dynamic rotation schedule and fundamental factors.
+
+---
+
+## ⚙️ Quick Tuning Tips
+
+- **Adjust Trading Frequency**: Modify `SIGNAL_THRESHOLD` in `config.py` (e.g., raise to `0.35` for more conservative, lower-frequency signals)—**no retraining required**.
+- **Update Capital**: Change `REAL_CAPITAL` in `config.py`, or directly edit the `cash` field in `portfolio_state.json`.
+
+---
+
+## 🛠️ Engineering Highlights
+
+- **Mid-to-Long Term Strategy Focus**: Designed around a **3-month cycle** with low-frequency signal filtering and persistent position tracking instead of HFT.
+- **Decoupled Train/Inference & Ensemble Engine**: Combines lightweight daily PPO inference for live decision support with a full 5-algorithm (A2C, PPO, DDPG, TD3, SAC) dynamic ensemble backtesting stack.
+- **Cross-Platform Workflow**: Streamlined `requirements.txt` for Python 3.12 across Windows and macOS, eliminating legacy compilation bottlenecks (`TA-lib`, `box2d-py`, `ray`, etc.).
+
+*Note: The following is the original README content from the AI4Finance-Foundation.*
+
+---
 
 ##################################################################################################################
 

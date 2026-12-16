@@ -108,6 +108,63 @@ def record_trade():
 
     print(f"\n💾 账本已保存至 {STATE_PATH}")
 
+def show_status():
+    """快速查看此时此刻的持仓总数、最新市值、盈亏与现金汇总"""
+    state = load_portfolio()
+    sorted_tics = sorted(config.TICKERS)
+    current_cash = float(state["cash"])
+
+    today = datetime.now()
+    start_str = (today - timedelta(days=15)).strftime("%Y-%m-%d")
+    end_str = today.strftime("%Y-%m-%d")
+
+    print(">>> 正在拉取最新价格计算实时持仓...")
+    total_shares = 0
+    total_cost_val = 0.0
+    total_mkt_val = 0.0
+    rows = []
+
+    for tic in sorted_tics:
+        name = config.TICKER_NAMES.get(tic, tic)
+        pos = state["positions"][tic]
+        sh = int(pos["shares"])
+        avg_cost = float(pos["avg_cost"])
+        total_shares += sh
+
+        try:
+            df_one = fetch_single_asset(tic, start_str, end_str)
+            latest_price = float(df_one.iloc[-1]["close"])
+        except Exception:
+            latest_price = avg_cost  # 断网或拉取失败时用成本价兜底
+
+        cost_val = sh * avg_cost
+        mkt_val = sh * latest_price
+        pnl = mkt_val - cost_val
+        pnl_pct = (pnl / cost_val * 100) if cost_val > 0 else 0.0
+
+        total_cost_val += cost_val
+        total_mkt_val += mkt_val
+        rows.append((name, tic, sh, avg_cost, latest_price, mkt_val, pnl, pnl_pct))
+
+    total_equity = current_cash + total_mkt_val
+    total_pnl = total_mkt_val - total_cost_val
+    total_pnl_pct = (total_pnl / total_cost_val * 100) if total_cost_val > 0 else 0.0
+
+    print("\n" + "=" * 96)
+    print(f"💼 当前实时持仓快照 | 账本最后更新: {state.get('last_updated', '-')}")
+    print("=" * 96)
+    print(f"{'标的名称':<10} {'代码':<11} {'持仓股数':>8} {'成本价':>9} {'最新价':>9} {'当前市值(元)':>12} {'浮动盈亏(元)':>14}")
+    print("-" * 96)
+    for name, tic, sh, avg_cost, price, mkt_val, pnl, pnl_pct in rows:
+        pnl_str = f"{pnl:+,.0f} ({pnl_pct:+.1f}%)" if sh > 0 else "-"
+        print(f"{name:<10} {tic:<11} {sh:>7}股 {avg_cost:>9.2f} {price:>9.2f} {mkt_val:>12,.0f} {pnl_str:>14}")
+    print("-" * 96)
+    print(
+        f"📊 汇总 | 持仓总股数: {total_shares:,} 股 | 持仓总市值: {total_mkt_val:,.0f} 元 "
+        f"| 可用现金: {current_cash:,.0f} 元 | 总资产: {total_equity:,.0f} 元"
+    )
+    print(f"📈 持仓总盈亏: {total_pnl:+,.0f} 元 ({total_pnl_pct:+.2f}%)")
+    print("=" * 96)
 
 # ================= 2. 行情拉取与环境构建 =================
 def fetch_single_asset(ticker: str, start_date: str, end_date: str) -> pd.DataFrame:
@@ -293,11 +350,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="5 标的每日强化学习调仓助手")
     parser.add_argument("--train", action="store_true", help="重新训练并保存模型")
     parser.add_argument("--record", action="store_true", help="记录实际买入/卖出成交，更新持仓账本")
+    parser.add_argument("--status", action="store_true", help="查看当前实时持仓总数、市值与盈亏")
     args = parser.parse_args()
 
     if args.train:
         train_model()
     elif args.record:
         record_trade()
+    elif args.status:
+        show_status()
     else:
         predict_today()
