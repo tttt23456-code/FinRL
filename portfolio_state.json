@@ -1,0 +1,26 @@
+{
+  "cash": 159283.9,
+  "positions": {
+    "002594.SZ": {
+      "shares": 0,
+      "avg_cost": 0.0
+    },
+    "510500.SH": {
+      "shares": 0,
+      "avg_cost": 0.0
+    },
+    "588000.SH": {
+      "shares": 0,
+      "avg_cost": 0.0
+    },
+    "600519.SH": {
+      "shares": 0,
+      "avg_cost": 0.0
+    },
+    "601398.SH": {
+      "shares": 4700,
+      "avg_cost": 8.663
+    }
+  },
+  "last_updated": "2026-12-16 11:13:30"
+}

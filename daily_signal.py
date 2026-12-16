@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 from datetime import datetime, timedelta
 
@@ -12,12 +13,107 @@ from finrl.meta.env_stock_trading.env_stocktrading import StockTradingEnv
 from finrl.meta.preprocessor.preprocessors import FeatureEngineer
 
 MODEL_PATH = os.path.join("trained_models", "daily_ppo_5assets.zip")
+STATE_PATH = "portfolio_state.json"
 
 
+# ================= 1. 本地持仓账本管理 =================
+def load_portfolio() -> dict:
+    """读取本地持仓账本；首次运行自动按 30 万初始资金创建"""
+    if not os.path.exists(STATE_PATH):
+        state = {
+            "cash": float(getattr(config, "REAL_CAPITAL", 300_000.0)),
+            "positions": {tic: {"shares": 0, "avg_cost": 0.0} for tic in sorted(config.TICKERS)},
+            "last_updated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        save_portfolio(state)
+        return state
+
+    with open(STATE_PATH, "r", encoding="utf-8") as f:
+        state = json.load(f)
+
+    # 确保配置里的所有标的都在账本中
+    for tic in sorted(config.TICKERS):
+        state["positions"].setdefault(tic, {"shares": 0, "avg_cost": 0.0})
+    return state
+
+
+def save_portfolio(state: dict):
+    state["last_updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with open(STATE_PATH, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+
+
+def record_trade():
+    """交互式记录你的真实买卖操作，更新 portfolio_state.json"""
+    state = load_portfolio()
+    sorted_tics = sorted(config.TICKERS)
+
+    print("\n" + "=" * 60)
+    print(f"📝 记录真实成交 | 当前可用现金: {state['cash']:,.2f} 元")
+    print("=" * 60)
+    for idx, tic in enumerate(sorted_tics, 1):
+        name = config.TICKER_NAMES.get(tic, tic)
+        pos = state["positions"][tic]
+        print(f"  [{idx}] {name:<10} ({tic}) | 当前持仓: {pos['shares']} 股 (成本: {pos['avg_cost']:.2f})")
+    print("  [0] 退出保存")
+    print("-" * 60)
+
+    while True:
+        choice = input("请选择要记录的标的编号 (0-5): ").strip()
+        if choice == "0" or choice == "":
+            break
+        if not choice.isdigit() or not (1 <= int(choice) <= len(sorted_tics)):
+            print("⚠️ 编号无效，请重新输入。")
+            continue
+
+        tic = sorted_tics[int(choice) - 1]
+        name = config.TICKER_NAMES.get(tic, tic)
+        side = input(f"操作方向 ({name}) [b=买入 / s=卖出]: ").strip().lower()
+        if side not in ("b", "s"):
+            print("⚠️ 请输入 b 或 s。")
+            continue
+
+        try:
+            shares = int(input("成交股数 (如 100): ").strip())
+            price = float(input("成交均价 (元): ").strip())
+            if shares <= 0 or price <= 0:
+                raise ValueError
+        except ValueError:
+            print("⚠️ 股数和价格必须为正数。")
+            continue
+
+        pos = state["positions"][tic]
+        if side == "b":
+            cost = shares * price
+            if cost > state["cash"]:
+                confirm = input(f"⚠️ 成交额 {cost:,.2f} 超过账面现金 {state['cash']:,.2f}，是否仍要记录(y/n)? ").strip().lower()
+                if confirm != "y":
+                    continue
+            total_shares = pos["shares"] + shares
+            pos["avg_cost"] = (pos["shares"] * pos["avg_cost"] + cost) / total_shares
+            pos["shares"] = total_shares
+            state["cash"] -= cost
+            print(f"✅ 已记录买入: {name} +{shares} 股 @ {price:.2f}，剩余现金: {state['cash']:,.2f} 元")
+        else:
+            if shares > pos["shares"]:
+                print(f"⚠️ 卖出股数 ({shares}) 大于当前持仓 ({pos['shares']})，已取消。")
+                continue
+            pos["shares"] -= shares
+            if pos["shares"] == 0:
+                pos["avg_cost"] = 0.0
+            state["cash"] += shares * price
+            print(f"✅ 已记录卖出: {name} -{shares} 股 @ {price:.2f}，剩余现金: {state['cash']:,.2f} 元")
+
+        save_portfolio(state)
+
+    print(f"\n💾 账本已保存至 {STATE_PATH}")
+
+
+# ================= 2. 行情拉取与环境构建 =================
 def fetch_single_asset(ticker: str, start_date: str, end_date: str) -> pd.DataFrame:
-    """自动区分 A 股个股(腾讯源)与 ETF(新浪源)，彻底绕开东方财富限流"""
+    """自动区分 A 股个股(腾讯源)与 ETF(新浪源)，绕开东方财富限流"""
     code, market = ticker.split(".")
-    prefixed_symbol = f"{market.lower()}{code}"  # 如 600519.SH -> sh600519
+    prefixed_symbol = f"{market.lower()}{code}"
     start_str = start_date.replace("-", "")
     end_str = end_date.replace("-", "")
 
@@ -28,7 +124,6 @@ def fetch_single_asset(ticker: str, start_date: str, end_date: str) -> pd.DataFr
             symbol=prefixed_symbol, start_date=start_str, end_date=end_str, adjust="qfq"
         )
 
-    # 兼容个别版本腾讯接口返回 amount 而非 volume 的情况
     if "volume" not in df.columns and "amount" in df.columns:
         df["volume"] = df["amount"]
 
@@ -42,7 +137,6 @@ def fetch_single_asset(ticker: str, start_date: str, end_date: str) -> pd.DataFr
 
 
 def prepare_data(start_date: str, end_date: str) -> pd.DataFrame:
-    """拉取 5 个标的数据、对齐交易日并计算技术指标"""
     print(f">>> 正在拉取 {len(config.TICKERS)} 个标的行情 ({start_date} ~ {end_date})...")
     frames = []
     for tic in config.TICKERS:
@@ -51,8 +145,6 @@ def prepare_data(start_date: str, end_date: str) -> pd.DataFrame:
         frames.append(fetch_single_asset(tic, start_date, end_date))
 
     raw_df = pd.concat(frames, ignore_index=True)
-
-    # 只保留 5 个标的共同存在的交易日，防止某只停牌导致状态维度错位
     date_counts = raw_df.groupby("date")["tic"].nunique()
     valid_dates = date_counts[date_counts == len(config.TICKERS)].index
     raw_df = raw_df[raw_df["date"].isin(valid_dates)].copy()
@@ -72,10 +164,8 @@ def prepare_data(start_date: str, end_date: str) -> pd.DataFrame:
     return processed
 
 
-def build_env(df: pd.DataFrame) -> StockTradingEnv:
-    """构造与训练/推理完全一致的 FinRL 交易环境"""
+def build_env(df: pd.DataFrame, initial_amount=None, num_stock_shares=None) -> StockTradingEnv:
     df = df.sort_values(["date", "tic"]).reset_index(drop=True)
-    # FinRL 要求按天编号作为 index
     df.index = df["date"].factorize()[0]
 
     stock_dim = len(config.TICKERS)
@@ -83,8 +173,8 @@ def build_env(df: pd.DataFrame) -> StockTradingEnv:
 
     env_kwargs = {
         "hmax": 100,
-        "initial_amount": config.INITIAL_CAPITAL,
-        "num_stock_shares": [0] * stock_dim,
+        "initial_amount": config.INITIAL_CAPITAL if initial_amount is None else initial_amount,
+        "num_stock_shares": [0] * stock_dim if num_stock_shares is None else num_stock_shares,
         "buy_cost_pct": [0.001] * stock_dim,
         "sell_cost_pct": [0.001] * stock_dim,
         "state_space": state_space,
@@ -96,8 +186,8 @@ def build_env(df: pd.DataFrame) -> StockTradingEnv:
     return StockTradingEnv(df=df, **env_kwargs)
 
 
+# ================= 3. 训练与每日差额调仓建议 =================
 def train_model():
-    """低频训练：每月或每季度运行一次即可"""
     today_str = datetime.now().strftime("%Y-%m-%d")
     df = prepare_data(config.START_DATE, today_str)
     env = build_env(df)
@@ -112,10 +202,15 @@ def train_model():
 
 
 def predict_today():
-    """每日信号：每天收盘前(如 14:40)或盘后运行，输出买卖建议与 30 万资金配比"""
+    """基于本地真实持仓账本，计算并只高亮今日需要调整的操作"""
     if not os.path.exists(MODEL_PATH):
         print(f"⚠️ 未找到已训练模型 ({MODEL_PATH})，请先运行: python daily_signal.py --train")
         return
+
+    state = load_portfolio()
+    sorted_tics = sorted(config.TICKERS)
+    current_shares_list = [state["positions"][tic]["shares"] for tic in sorted_tics]
+    current_cash = float(state["cash"])
 
     today = datetime.now()
     start_str = (today - timedelta(days=180)).strftime("%Y-%m-%d")
@@ -125,7 +220,16 @@ def predict_today():
     latest_date = df["date"].max()
     df_latest = df[df["date"] == latest_date].copy()
 
-    env_pred = build_env(df_latest)
+    # 计算当前真实总资产 = 现金 + 持仓市值
+    prices = {
+        tic: float(df_latest.loc[df_latest["tic"] == tic, "close"].values[0])
+        for tic in sorted_tics
+    }
+    holdings_value = sum(state["positions"][tic]["shares"] * prices[tic] for tic in sorted_tics)
+    total_equity = current_cash + holdings_value
+
+    # 将真实持仓与现金注入环境，生成符合你当前状态的推理结果
+    env_pred = build_env(df_latest, initial_amount=current_cash, num_stock_shares=current_shares_list)
     obs = env_pred.reset()
     if isinstance(obs, tuple):
         obs = obs[0]
@@ -133,58 +237,67 @@ def predict_today():
     model = PPO.load(MODEL_PATH)
     actions, _ = model.predict(obs, deterministic=True)
 
-    sorted_tics = sorted(config.TICKERS)
     threshold = config.SIGNAL_THRESHOLD
-    total_capital = getattr(config, "REAL_CAPITAL", 300_000.0)
-
-    # 1. 根据买入信号强度计算目标权重（信号越强配得越多；弱信号时自动保留现金，不强行满仓）
     raw_scores = [max(float(act), 0.0) if act > threshold else 0.0 for act in actions]
     score_sum = sum(raw_scores)
-    # 分母取 max(score_sum, 1.5)：若只有1只弱买入信号，不会盲目打满100%仓位
     weights = [s / max(score_sum, 1.5) for s in raw_scores] if score_sum > 0 else [0.0] * len(sorted_tics)
 
-    print("\n" + "=" * 92)
-    print(f"📅 每日强化学习交易信号 | 最新数据日期: {latest_date} | 总资金: {total_capital:,.0f} 元 | 阈值: ±{threshold}")
-    print("=" * 92)
-    print(f"{'标的名称':<10} {'代码':<11} {'最新价':>8} {'信号':>7} {'今日建议':<12} {'建议仓位':>8} {'建议金额(元)':>12} {'约合股数(100股整)'}")
-    print("-" * 92)
+    print("\n" + "=" * 96)
+    print(f"📅 每日调仓评估 | 行情日期: {latest_date} | 当前总资产: {total_equity:,.0f} 元 (现金: {current_cash:,.0f} | 持仓: {holdings_value:,.0f})")
+    print("=" * 96)
+    print(f"{'标的名称':<10} {'最新价':>8} {'信号':>7} {'现有持仓':>10} {'目标持仓':>10}   {'今日操作建议 (仅看变动)'}")
+    print("-" * 96)
 
-    total_allocated = 0.0
+    modifications = []
+
     for tic, act, w in zip(sorted_tics, actions, weights):
         name = config.TICKER_NAMES.get(tic, tic)
-        close_price = float(df_latest.loc[df_latest["tic"] == tic, "close"].values[0])
+        price = prices[tic]
+        curr_sh = state["positions"][tic]["shares"]
 
         if act > threshold:
-            advice = "🟢 买入/加仓"
-            target_amt = total_capital * w
-            # 按 A 股 1 手 (100股) 向下取整
-            shares = int(target_amt // (close_price * 100)) * 100
-            actual_amt = shares * close_price
-            total_allocated += actual_amt
-            share_str = f"{shares} 股" if shares > 0 else "不足1手(观望)"
-            amt_str = f"{target_amt:,.0f}"
-            w_str = f"{w * 100:.1f}%"
+            target_amt = total_equity * w
+            target_sh = int(target_amt // (price * 100)) * 100
         elif act < -threshold:
-            advice = "🔴 卖出/减仓"
-            w_str, amt_str, share_str = "0.0%", "0", "清仓/减持"
+            target_sh = 0
         else:
-            advice = "⚪ 持有/观望"
-            w_str, amt_str, share_str = "-", "-", "保持现状"
+            # 信号在观望区间：保持现有持仓不动
+            target_sh = curr_sh
 
-        print(f"{name:<10} {tic:<11} {close_price:>8.2f} {act:>+7.3f} {advice:<12} {w_str:>8} {amt_str:>12}   {share_str}")
+        delta = target_sh - curr_sh
+        if delta > 0:
+            est_cost = delta * price
+            op_str = f"🟢 买入 +{delta} 股 (约 {est_cost:,.0f} 元)"
+            modifications.append(f"• 买入 {name} ({tic}): +{delta} 股，参考价 {price:.2f}，预计需 {est_cost:,.0f} 元")
+        elif delta < 0:
+            est_get = abs(delta) * price
+            op_str = f"🔴 卖出 {delta} 股 (约回笼 {est_get:,.0f} 元)"
+            modifications.append(f"• 卖出 {name} ({tic}): {delta} 股，参考价 {price:.2f}，预计回笼 {est_get:,.0f} 元")
+        else:
+            op_str = "⚪ 不动"
 
-    cash_left = total_capital - total_allocated
-    print("-" * 92)
-    print(f"💰 资金汇总 | 预计实买总金额: {total_allocated:,.0f} 元 ({total_allocated / total_capital * 100:.1f}%) | 建议保留现金: {cash_left:,.0f} 元 ({cash_left / total_capital * 100:.1f}%)")
-    print("=" * 92)
+        print(f"{name:<10} {price:>8.2f} {act:>+7.3f} {curr_sh:>8}股 {target_sh:>8}股   {op_str}")
+
+    print("=" * 96)
+    print("📌 今日只需执行的改动清单：")
+    if not modifications:
+        print("   ✅ 当前持仓与模型目标一致，今天无需任何操作。")
+    else:
+        for item in modifications:
+            print(f"   {item}")
+        print("\n💡 若你实际执行了交易，请运行 `python daily_signal.py --record` 更新本地持仓账本。")
+    print("=" * 96)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="5 标的每日强化学习交易信号助手")
+    parser = argparse.ArgumentParser(description="5 标的每日强化学习调仓助手")
     parser.add_argument("--train", action="store_true", help="重新训练并保存模型")
+    parser.add_argument("--record", action="store_true", help="记录实际买入/卖出成交，更新持仓账本")
     args = parser.parse_args()
 
     if args.train:
         train_model()
+    elif args.record:
+        record_trade()
     else:
         predict_today()
